@@ -1,0 +1,120 @@
+{
+    "Map/SizeTest": {
+        "height": 4300,
+        "width": 2
+    },
+    "activeFile": "ponte_norte.tmx",
+    "automapping.whileDrawing": false,
+    "expandedProjectPaths": [
+        "."
+    ],
+    "file.lastUsedOpenFilter": "Todos os Ficheiros (*)",
+    "fileStates": {
+        "castelo.tmx": {
+            "expandedObjectLayers": [
+                2
+            ],
+            "scale": 0.7182459677419355,
+            "selectedLayer": 1,
+            "viewCenter": {
+                "x": 496.3480701754385,
+                "y": 255.48350877192985
+            }
+        },
+        "castelo.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 0.6
+        },
+        "cidade.tmx": {
+            "expandedObjectLayers": [
+                3
+            ],
+            "scale": 0.75,
+            "selectedLayer": 1,
+            "viewCenter": {
+                "x": 519.3333333333334,
+                "y": 440.66666666666674
+            }
+        },
+        "cidade.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 0.6
+        },
+        "inicio.tmx": {
+            "expandedObjectLayers": [
+                4
+            ],
+            "scale": 0.7508064516129032,
+            "selectedLayer": 1,
+            "viewCenter": {
+                "x": 513.4479054779806,
+                "y": 492.13748657357684
+            }
+        },
+        "inicio.tmx#cidade": {
+            "scaleInDock": 0.1
+        },
+        "inicio.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1.08
+        },
+        "mapa_reino.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1.5
+        },
+        "ponte_norte.tmx": {
+            "expandedObjectLayers": [
+                13
+            ],
+            "scale": 0.71,
+            "selectedLayer": 1,
+            "viewCenter": {
+                "x": 571.1267605633803,
+                "y": 580.9859154929578
+            }
+        },
+        "ponte_norte.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 0.6
+        },
+        "teste.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 0.6
+        }
+    },
+    "last.exportedFilePath": "C:/Users/Jaqueline/Documents/Nova pasta",
+    "last.externalTilesetPath": "C:/Users/Jaqueline/Documents/Nova pasta",
+    "last.imagePath": "C:/Users/Jaqueline/Downloads",
+    "map.height": 30,
+    "map.lastUsedExportFilter": "Arquivos de mapa JSON (*.tmj *.json)",
+    "map.lastUsedFormat": "tmx",
+    "map.width": 31,
+    "openFiles": [
+        "castelo.tsx",
+        "castelo.tmx",
+        "ponte_norte.tmx",
+        "cidade.tmx",
+        "cidade.tsx",
+        "inicio.tmx",
+        "inicio.tsx"
+    ],
+    "project": "2213.tiled-project",
+    "property.type": "bool",
+    "recentFiles": [
+        "castelo.tsx",
+        "castelo.tmx",
+        "inicio.tsx",
+        "inicio.tmx",
+        "cidade.tsx",
+        "cidade.tmx",
+        "ponte_norte.tmx",
+        "teste.tsx",
+        "ponte_norte.tsx",
+        "mapa_reino.tsx"
+    ],
+    "tileset.lastUsedFilter": "Ficheiros de conjunto de tiles Tiled (*.tsx *.xml)",
+    "tileset.lastUsedFormat": "tsx"
+}

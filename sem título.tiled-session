@@ -1,0 +1,32 @@
+{
+    "Map/SizeTest": {
+        "height": 4300,
+        "width": 2
+    },
+    "activeFile": "mapa_reino.tsx",
+    "expandedProjectPaths": [
+        "."
+    ],
+    "file.lastUsedOpenFilter": "Todos os Ficheiros (*)",
+    "fileStates": {
+        "mapa_reino.tsx": {
+            "dynamicWrapping": false,
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        }
+    },
+    "frame.defaultDuration": 90,
+    "last.imagePath": "C:/Users/Jaqueline/Downloads",
+    "map.height": 32,
+    "map.tileHeight": 40,
+    "map.tileWidth": 50,
+    "map.width": 32,
+    "openFiles": [
+        "mapa_reino.tsx"
+    ],
+    "project": "sem título.tiled-project",
+    "recentFiles": [
+        "mapa_reino.tsx"
+    ],
+    "tileset.lastUsedFormat": "tsx"
+}
