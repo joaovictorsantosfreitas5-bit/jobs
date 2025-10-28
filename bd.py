@@ -1,87 +1,56 @@
-from sqlalchemy import create_engine, Column, Integer, String
-from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy.exc import IntegrityError
+# bd.py - MODIFICADO
+import sqlite3
+import json
+import os
 
-Base = declarative_base()
-
-# =====================
-# Modelo ORM - ESTRUTURA ANTIGA
-# =====================
-class Usuario(Base):
-    __tablename__ = "usuarios"
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    nome_usuario = Column(String, unique=True, nullable=False)
-    senha = Column(String, nullable=False)  # COLUNA ORIGINAL
-
-
-# =====================
-# Classe Banco de Dados - VERSÃO SIMPLES
-# =====================
 class BancoDeDados:
     def __init__(self, nome_banco="jogo.db"):
-        self.engine = create_engine(f"sqlite:///{nome_banco}", echo=False)
-        Base.metadata.create_all(self.engine)
-        Session = sessionmaker(bind=self.engine)
-        self.session = Session()
+        self.conn = sqlite3.connect(nome_banco)
+        self.cursor = self.conn.cursor()
+        self.criar_tabelas()
+        self._criar_diretorio_saves()
 
-    def criar_conta(self, nome, senha):
-        """Cria conta sem hash (versão simples)"""
-        usuario = Usuario(nome_usuario=nome, senha=senha)
+    def _criar_diretorio_saves(self):
+        """Cria o diretório de saves se não existir"""
+        if not os.path.exists("saves"):
+            os.makedirs("saves")
+
+    def criar_tabelas(self):
+        self.cursor.execute('''
+            CREATE TABLE IF NOT EXISTS usuarios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome_usuario TEXT UNIQUE,
+                senha TEXT,
+                classe_personagem TEXT DEFAULT 'Mercenário'
+            )
+        ''')
+        self.conn.commit()
+
+    def criar_conta(self, nome, senha, classe="Mercenário"):
         try:
-            self.session.add(usuario)
-            self.session.commit()
-            return True, "✅ Conta criada com sucesso!"
-        except IntegrityError:
-            self.session.rollback()
-            return False, "⚠️ Nome de usuário já existe!"
-        except Exception as e:
-            self.session.rollback()
-            return False, f"❌ Erro: {str(e)}"
+            self.cursor.execute("INSERT INTO usuarios (nome_usuario, senha, classe_personagem) VALUES (?, ?, ?)", 
+                              (nome, senha, classe))
+            self.conn.commit()
+            
+            # Cria diretório do usuário
+            user_dir = os.path.join("saves", nome)
+            if not os.path.exists(user_dir):
+                os.makedirs(user_dir)
+                
+            return True
+        except sqlite3.IntegrityError:
+            return False
 
     def login(self, nome, senha):
-        """Faz login verificando senha diretamente"""
-        usuario = (
-            self.session.query(Usuario)
-            .filter_by(nome_usuario=nome, senha=senha)
-            .first()
-        )
-        if usuario:
-            return True, "🔓 Login bem-sucedido!"
-        else:
-            return False, "❌ Usuário ou senha incorretos!"
+        self.cursor.execute("SELECT * FROM usuarios WHERE nome_usuario=? AND senha=?", (nome, senha))
+        return self.cursor.fetchone() is not None
 
-    def listar_usuarios(self):
-        """Lista todos os usuários (para debug)"""
-        usuarios = self.session.query(Usuario).all()
-        return [(u.id, u.nome_usuario) for u in usuarios]
+    def usuario_existe(self, nome):
+        self.cursor.execute("SELECT * FROM usuarios WHERE nome_usuario=?", (nome,))
+        return self.cursor.fetchone() is not None
 
-
-# =====================
-# Exemplo de uso
-# =====================
-if __name__ == "__main__":
-    banco = BancoDeDados()
-
-    print("=== SISTEMA DE LOGIN SIMPLES ===")
-
-    # Criar conta
-    sucesso, mensagem = banco.criar_conta("Arthur", "1234")
-    print(mensagem)
-
-    # Tentar criar conta duplicada
-    sucesso, mensagem = banco.criar_conta("Arthur", "outrasenha")
-    print(mensagem)
-
-    # Fazer login correto
-    sucesso, mensagem = banco.login("Arthur", "1234")
-    print(mensagem)
-
-    # Fazer login errado
-    sucesso, mensagem = banco.login("Arthur", "senhaerrada")
-    print(mensagem)
-
-    # Listar usuários
-    print("\n📋 Usuários cadastrados:")
-    usuarios = banco.listar_usuarios()
-    for id, nome in usuarios:
-        print(f"   ID: {id}, Nome: {nome}")
+    def obter_classe_usuario(self, nome):
+        """Obtém a classe do usuário"""
+        self.cursor.execute("SELECT classe_personagem FROM usuarios WHERE nome_usuario=?", (nome,))
+        resultado = self.cursor.fetchone()
+        return resultado[0] if resultado else "Mercenário"

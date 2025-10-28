@@ -1,252 +1,440 @@
-from utils import *
+
+# npc.py - SISTEMA DE NPC SIMPLIFICADO APENAS PARA MISSÃO
+
 import pygame
+import random
+from pygame.math import Vector2
+from utils import FONTE, criar_particulas, world_to_screen, screen_to_world
 
 class NPC:
-    def __init__(self, nome, x, y, mensagens, missao=None, imagem_path="assets/npc.png", opcoes=None):
-        # CORREÇÃO: Adicionado nome e tratamento de erro na imagem
+    def __init__(self, x, y, falas=None, missao=None, opcoes=None, nome="NPC", tipo="aldeao"):
+        # CONFIGURAÇÃO FÍSICA
+        self.rect = pygame.Rect(0, 0, 50, 50)
+        self.rect.center = (int(x), int(y))
+        self.pos = Vector2(x, y)
+        self.tipo = tipo
+
+        # ÁREA DE MOVIMENTO REDUZIDA
+        self.area_restrita = pygame.Rect(x - 40, y - 40, 80, 80)
+        self.pos_base = Vector2(x, y)
+
+        # SISTEMA DE DIÁLOGO
+        self.dialog_tree = self._construir_arvore_dialogo(falas)
+        self.root_id = next(iter(self.dialog_tree)) if self.dialog_tree else None
+        
+        # ESTADOS DE INTERAÇÃO
+        self.dialogo_ativo = False
+        self.current_node = self.root_id
+        self.pode_interagir = False
+        self.jogador_dialogo = None
+        self.aguardando_resposta = False
+
+        # SISTEMA DE MISSÃO
+        self.missao_original = missao.copy() if missao else None
+        self.missao = missao or None
+        self.missao_ativa = False
+        self.missao_concluida = False
+        self.missao_concluida_count = 0
+
+        # IDENTIFICAÇÃO
         self.nome = nome
-        
-        try:
-            self.imagem = carregar_imagem(imagem_path, 50, 50)
-        except Exception as e:
-            print(f"AVISO: Não foi possível carregar imagem do NPC {nome}: {e}")
-            # Fallback: criar NPC básico
-            self.imagem = pygame.Surface((50, 50), pygame.SRCALPHA)
-            pygame.draw.rect(self.imagem, (0, 100, 200), (0, 0, 50, 50))
-            pygame.draw.circle(self.imagem, (150, 200, 255), (25, 25), 20)
-        
-        self.rect = self.imagem.get_rect(center=(x, y))
-        self.mensagens = mensagens if isinstance(mensagens, list) else [str(mensagens)]
-        self.dialogo_index = 0
-        self.dialogo_ativo = False
-        self.missao = missao
-        self.missao_completa = False
         self.opcoes = opcoes or []
-        self.ultima_interacao = 0
-        self.interagindo = False
 
-    def desenhar(self, tela):
-        """Desenha o NPC na tela"""
-        tela.blit(self.imagem, self.rect)
+        # CONFIGURAÇÃO POR TIPO
+        self.configurar_por_tipo(tipo)
 
-    def interagir(self, jogador, teclas=None):
-        """CORREÇÃO: Lógica de interação melhorada"""
-        # Calcula distância até o jogador
-        distancia = ((self.rect.centerx - jogador.rect.centerx) ** 2 + 
-                    (self.rect.centery - jogador.rect.centery) ** 2) ** 0.5
+    def configurar_por_tipo(self, tipo):
+        """Configura NPC baseado no tipo"""
+        tipos_config = {
+            "aldeao": {
+                "cor": (50, 200, 50),
+                "raio_interacao": 80,
+            },
+            "mercador": {
+                "cor": (200, 150, 50),
+                "raio_interacao": 70,
+            },
+            "guarda": {
+                "cor": (100, 100, 200),
+                "raio_interacao": 90,
+            },
+            "misterioso": {
+                "cor": (150, 50, 150),
+                "raio_interacao": 60,
+            }
+        }
         
-        # Mostra prompt de interação se próximo
-        if distancia < 60 and not self.dialogo_ativo:
-            try:
-                from __main__ import TELA, FONTE  # Importa do main
-                texto = FONTE.render("Pressione E para falar", True, (255, 255, 255))
-                TELA.blit(texto, (self.rect.x - 50, self.rect.y - 40))
-            except:
-                # Fallback se não conseguir importar
-                fonte = pygame.font.Font(None, 24)
-                texto = fonte.render("Pressione E para falar", True, (255, 255, 255))
-                tela.blit(texto, (self.rect.x - 50, self.rect.y - 40))
+        config = tipos_config.get(tipo, tipos_config["aldeao"])
+        self.cor_base = config["cor"]
+        self.raio_interacao = config["raio_interacao"]
+
+    def _construir_arvore_dialogo(self, falas):
+        """Constrói árvore de diálogo dinâmica"""
+        if isinstance(falas, dict):
+            return falas
+        
+        dialog_tree = {}
+        if falas:
+            for i, linha in enumerate(falas):
+                node_id = i
+                opcoes = []
+                
+                # Adiciona opções para o último diálogo
+                if i == len(falas) - 1:
+                    opcoes = [
+                        ("Aceitar missão", None, self.efeito_aceitar_missao),
+                        ("Recusar", None, self.efeito_recusar)
+                    ]
+                
+                dialog_tree[node_id] = {
+                    "texto": linha, 
+                    "opcoes": opcoes,
+                    "efeito": None
+                }
+        
+        return dialog_tree
+
+    def atualizar(self, jogador=None):
+        """Atualiza estado do NPC"""
+        self.atualizar_posicao()
+        
+        if jogador:
+            self.verificar_proximidade(jogador)
+
+    def atualizar_posicao(self):
+        """Mantém NPC na área restrita (movimento mínimo)"""
+        if not self.area_restrita.collidepoint(self.rect.center):
+            direcao = (self.pos_base - Vector2(self.rect.center)).normalize()
+            self.rect.center += direcao * 2
+            self.rect.clamp_ip(self.area_restrita)
+
+    def resetar_missao(self):
+        """Reseta missão para repetição"""
+        if self.missao_original:
+            self.missao = self.missao_original.copy()
+            self.missao_ativa = False
+            self.missao_concluida = False
             
-            # Inicia diálogo ao pressionar E
-            if teclas and teclas[pygame.K_e]:
-                if self.ultima_interacao <= 0:
-                    self.iniciar_dialogo()
-        
-        # Cooldown para evitar interação repetida
-        if self.ultima_interacao > 0:
-            self.ultima_interacao -= 1
+            # AUMENTA DIFICULDADE A CADA REPETIÇÃO
+            if self.missao_concluida_count > 0:
+                bonus_dificuldade = self.missao_concluida_count
+                self.missao["objetivo"] = self.missao_original["objetivo"] + (bonus_dificuldade * 2)
+                self.missao["recompensa_xp"] = self.missao_original["recompensa_xp"] + (bonus_dificuldade * 15)
+                self.missao["recompensa_moedas"] = self.missao_original["recompensa_moedas"] + (bonus_dificuldade * 8)
 
-    def iniciar_dialogo(self):
-        """CORREÇÃO: Inicia o diálogo com verificações"""
-        self.dialogo_ativo = True
-        self.dialogo_index = 0
-        self.ultima_interacao = 30  # Cooldown de ~0.5 segundos
-        
-        # Verifica se missão foi completada
-        if self.missao and self.missao_completa:
-            self.mensagens = ["Obrigado novamente pela ajuda!"]
-        elif self.missao and not self.missao_completa:
-            # Verifica se jogador já completou a missão
-            self.verificar_missao(jogador=None, forcar_check=False)
-
-    def avancar_dialogo(self):
-        """Avança para a próxima mensagem do diálogo"""
-        self.dialogo_index += 1
-        if self.dialogo_index >= len(self.mensagens):
-            self.finalizar_dialogo()
-
-    def finalizar_dialogo(self):
-        """Finaliza o diálogo"""
-        self.dialogo_index = 0
-        self.dialogo_ativo = False
-        self.interagindo = False
-
-    def escolher_opcao(self, key, jogador):
-        """CORREÇÃO: Sistema de opções mais robusto"""
-        if not self.dialogo_ativo or not self.opcoes:
+    def abrir_dialogo(self, jogador):
+        """Abre diálogo"""
+        if self.dialogo_ativo:
             return
             
-        if key == pygame.K_1 and len(self.opcoes) >= 1:
-            if self.missao and not self.missao_completa:
-                self.mensagens = ["Obrigado por aceitar a missão!", "Derrote os inimigos e volte até mim."]
-                self.missao["aceita"] = True
-            self.finalizar_dialogo()
-            
-        elif key == pygame.K_2 and len(self.opcoes) >= 2:
-            self.mensagens = ["Ah, que pena...", "Talvez depois você mude de ideia."]
-            self.finalizar_dialogo()
-            
-        elif key == pygame.K_3 and len(self.opcoes) >= 3:
-            self.mensagens = ["Dica: tente atrair inimigos um a um para não ser sobrecarregado."]
-            # Permanece no diálogo para mais interação
+        self.dialogo_ativo = True
+        self.current_node = self.root_id
+        self.jogador_dialogo = jogador
+        self.aguardando_resposta = False
+        
+        # EFEITO VISUAL
+        criar_particulas(self.rect.centerx, self.rect.centery, 
+                       quantidade=8, cor=self.cor_base)
+        
+        # PARAR MOVIMENTO DO JOGADOR
+        jogador.velocidade_temp = jogador.velocidade
+        jogador.velocidade = 0
 
-    def verificar_missao(self, jogador, forcar_check=True):
-        """CORREÇÃO: Verificação de missão com tratamento de erro"""
-        if not self.missao or self.missao_completa:
+    def avancar_dialogo(self):
+        """Avança diálogo"""
+        if not self.dialogo_ativo or self.aguardando_resposta:
+            return
+        
+        node = self.dialog_tree.get(self.current_node)
+        if not node:
+            self.fechar_dialogo()
+            return
+        
+        # Se tem opções, espera resposta do jogador
+        if node.get("opcoes"):
+            self.aguardando_resposta = True
+            return
+        
+        # Busca próximo nó sequencial
+        keys = sorted(self.dialog_tree.keys())
+        current_idx = keys.index(self.current_node) if self.current_node in keys else -1
+        
+        if current_idx >= 0 and current_idx + 1 < len(keys):
+            self.current_node = keys[current_idx + 1]
+        else:
+            self.fechar_dialogo()
+
+    def fechar_dialogo(self):
+        """Fecha diálogo"""
+        self.dialogo_ativo = False
+        self.aguardando_resposta = False
+        
+        if self.jogador_dialogo:
+            self.jogador_dialogo.velocidade = self.jogador_dialogo.velocidade_temp
+            self.jogador_dialogo = None
+
+    def escolher_opcao(self, tecla, jogador):
+        """Processa escolha de opção do jogador"""
+        if not self.aguardando_resposta:
+            return
+            
+        key_map = {pygame.K_1: 0, pygame.K_2: 1}
+        idx = key_map.get(tecla, None)
+        
+        node = self.dialog_tree.get(self.current_node, {})
+        opcoes = node.get("opcoes", [])
+        
+        if idx is None or idx >= len(opcoes):
+            return
+            
+        texto, destino, efeito = opcoes[idx]
+        
+        # APLICAR EFEITO
+        if efeito:
+            efeito(self, jogador)
+        
+        # MUDAR PARA PRÓXIMO NÓ
+        if destino is None:
+            self.fechar_dialogo()
+        else:
+            self.current_node = destino
+            self.aguardando_resposta = False
+
+    def verificar_proximidade(self, jogador):
+        """Verifica se jogador está perto o suficiente para interagir"""
+        dist = Vector2(jogador.rect.center).distance_to(Vector2(self.rect.center))
+        self.pode_interagir = dist < self.raio_interacao
+        return self.pode_interagir
+
+    def tentar_interagir(self, eventos, jogador, camera_offset=None):
+        """Sistema de interação"""
+        interagiu = False
+        
+        for evento in eventos:
+            # INTERAÇÃO POR TECLA E
+            if evento.type == pygame.KEYDOWN and evento.key == pygame.K_e:
+                if self.pode_interagir and not self.dialogo_ativo:
+                    self.processar_interacao(jogador)
+                    interagiu = True
+                    break
+            
+            # INTERAÇÃO POR CLIQUE
+            elif evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
+                if self.verificar_clique(evento.pos, camera_offset) and not self.dialogo_ativo:
+                    self.processar_interacao(jogador)
+                    interagiu = True
+                    break
+        
+        return interagiu
+
+    def verificar_clique(self, mouse_pos, camera_offset):
+        """Verifica se NPC foi clicado"""
+        if camera_offset:
+            mouse_world_x, mouse_world_y = screen_to_world(mouse_pos, camera_offset)
+        else:
+            mouse_world_x, mouse_world_y = mouse_pos
+        
+        return self.rect.collidepoint((mouse_world_x, mouse_world_y))
+
+    def processar_interacao(self, jogador):
+        """Processa início de interação"""
+        criar_particulas(self.rect.centerx, self.rect.y - 30, 
+                       quantidade=6, cor=(255, 255, 100))
+        
+        # RESETAR MISSÃO SE CONCLUÍDA
+        if self.missao_concluida:
+            self.resetar_missao()
+            if hasattr(jogador, 'resetar_missao'):
+                jogador.resetar_missao()
+        
+        self.abrir_dialogo(jogador)
+
+    def verificar_missao(self, jogador):
+        """Verifica e conclui missões automaticamente"""
+        if not self.missao or not self.missao_ativa or self.missao_concluida:
             return False
             
-        # Verifica se a missão foi completada
         objetivo = self.missao.get("objetivo", 0)
-        missao_aceita = self.missao.get("aceita", False)
-        
-        if jogador and hasattr(jogador, 'inimigos_derrotados'):
-            if jogador.inimigos_derrotados >= objetivo and missao_aceita:
-                self.missao_completa = True
-                recompensa_xp = self.missao.get("recompensa_xp", 30)
-                recompensa_moedas = self.missao.get("recompensa_moedas", 20)
-                recompensa_item = self.missao.get("recompensa_item", None)
-                
-                # Aplica recompensas
-                if hasattr(jogador, 'ganhar_experiencia'):
-                    jogador.ganhar_experiencia(recompensa_xp)
-                elif hasattr(jogador, 'add_xp'):
-                    jogador.add_xp(recompensa_xp)
-                elif hasattr(jogador, 'experiencia'):
-                    jogador.experiencia += recompensa_xp
-                    
-                if hasattr(jogador, 'moedas'):
-                    jogador.moedas += recompensa_moedas
-                
-                # Item de recompensa
-                if recompensa_item and hasattr(jogador, 'inventario'):
-                    # Tenta adicionar ao inventário
-                    for i, slot in enumerate(jogador.inventario):
-                        if slot is None:
-                            jogador.inventario[i] = recompensa_item
-                            break
-                
-                self.mensagens = [
-                    "Incrível! Você completou minha missão!",
-                    f"Recompensa: {recompensa_xp} XP, {recompensa_moedas} moedas"
-                ]
-                if recompensa_item:
-                    self.mensagens.append(f"Item: {recompensa_item.nome}")
-                
-                if forcar_check:
-                    self.dialogo_ativo = True
-                    self.dialogo_index = 0
-                
-                return True
+        if jogador.inimigos_derrotados_missao >= objetivo:
+            self.concluir_missao(jogador)
+            return True
         
         return False
 
+    def concluir_missao(self, jogador):
+        """Conclui missão e dá recompensas"""
+        xp = self.missao.get("recompensa_xp", 0)
+        moedas = self.missao.get("recompensa_moedas", 0)
+        
+        # DAR RECOMPENSAS
+        jogador.add_xp(xp)
+        jogador.moedas += moedas
+        
+        # EFEITOS VISUAIS
+        criar_particulas(jogador.rect.centerx, jogador.rect.centery, 
+                       quantidade=15, cor=(255, 215, 0))
+        
+        # ATUALIZAR ESTADO
+        self.missao_concluida = True
+        self.missao_ativa = False
+        self.missao_concluida_count += 1
+        
+        # ATUALIZAR DIÁLOGO
+        self.atualizar_dialogo_pos_missao()
+        
+        # FEEDBACK
+        if hasattr(jogador, 'adicionar_mensagem_sistema'):
+            jogador.adicionar_mensagem_sistema(
+                f"Missão Concluída! +{xp} XP, +{moedas} moedas", 
+                (255, 215, 0)
+            )
+
+    def atualizar_dialogo_pos_missao(self):
+        """Atualiza árvore de diálogo após missão"""
+        agradecimento_id = max(self.dialog_tree.keys()) + 10
+        
+        if self.missao_concluida_count > 1:
+            texto = f"Obrigado novamente! Você já me ajudou {self.missao_concluida_count} vezes!"
+        else:
+            texto = self.missao.get("texto_agradecimento", "Muito obrigado por me ajudar!")
+        
+        self.dialog_tree[agradecimento_id] = {
+            "texto": texto, 
+            "opcoes": [
+                ("Aceitar novamente", None, NPC.efeito_aceitar_missao),
+                ("Adeus", None, NPC.efeito_recusar)
+            ]
+        }
+        self.root_id = agradecimento_id
+
+    def desenhar(self, tela):
+        """Desenha NPC"""
+        camera_offset = (0, 0)
+        pos_tela = world_to_screen((self.rect.x, self.rect.y), camera_offset)
+        
+        # CORPO PRINCIPAL
+        pygame.draw.rect(tela, self.cor_base, (pos_tela[0], pos_tela[1], 50, 50))
+        pygame.draw.rect(tela, (255, 255, 255), (pos_tela[0], pos_tela[1], 50, 50), 2)
+        
+        # ROSTO
+        self.desenhar_rosto(tela, pos_tela)
+        
+        # INDICADOR DE INTERAÇÃO
+        if self.pode_interagir and not self.dialogo_ativo:
+            self.desenhar_indicador_interacao(tela, pos_tela)
+        
+        # NOME
+        self.desenhar_nome(tela, pos_tela)
+        
+        # INDICADOR DE MISSÃO
+        if self.missao_ativa and not self.missao_concluida:
+            self.desenhar_indicador_missao(tela, pos_tela)
+
+    def desenhar_rosto(self, tela, pos_tela):
+        """Desenha rosto simples"""
+        x, y = pos_tela
+        
+        # Olhos
+        pygame.draw.circle(tela, (255, 255, 255), (x + 15, y + 20), 6)
+        pygame.draw.circle(tela, (255, 255, 255), (x + 35, y + 20), 6)
+        # Boca
+        pygame.draw.arc(tela, (0, 0, 0), (x + 17, y + 25, 16, 8), 0, 3.14, 2)
+
+    def desenhar_indicador_interacao(self, tela, pos_tela):
+        """Desenha indicador de interação disponível"""
+        x, y = pos_tela
+        
+        # Círculo amarelo
+        pygame.draw.circle(tela, (255, 255, 0), (x + 25, y - 20), 8)
+        
+        # Texto "E"
+        fonte_pequena = pygame.font.Font(None, 16)
+        texto_e = fonte_pequena.render("E", True, (0, 0, 0))
+        tela.blit(texto_e, (x + 25 - texto_e.get_width()//2, y - 25))
+
+    def desenhar_indicador_missao(self, tela, pos_tela):
+        """Desenha indicador de missão ativa"""
+        x, y = pos_tela
+        pygame.draw.circle(tela, (0, 255, 0), (x + 45, y - 10), 6)
+
+    def desenhar_nome(self, tela, pos_tela):
+        """Desenha nome do NPC"""
+        name_surf = FONTE.render(self.nome, True, (255, 255, 255))
+        tela.blit(name_surf, (pos_tela[0] + 25 - name_surf.get_width()//2, pos_tela[1] - 25))
+
     def desenhar_dialogo(self, tela):
-        """CORREÇÃO: Diálogo com layout melhorado"""
+        """Desenha caixa de diálogo"""
         if not self.dialogo_ativo:
             return
             
-        try:
-            from __main__ import LARGURA, ALTURA, FONTE
-        except:
-            # Fallback se não conseguir importar
-            LARGURA, ALTURA = 800, 600
-            FONTE = pygame.font.Font(None, 24)
-
-        # Caixa de diálogo
-        caixa_largura = 700
-        caixa_altura = 180
-        caixa = pygame.Surface((caixa_largura, caixa_altura), pygame.SRCALPHA)
-        caixa.fill((30, 30, 30, 230))  # Fundo semi-transparente
-        pygame.draw.rect(caixa, (255, 255, 255), caixa.get_rect(), 3, border_radius=12)
+        node = self.dialog_tree.get(self.current_node, {"texto": "", "opcoes": []})
+        w, h = 600, 180
+        x = (tela.get_width() - w) // 2
+        y = tela.get_height() - h - 20
         
-        # Posiciona a caixa
-        pos_x = LARGURA // 2 - caixa_largura // 2
-        pos_y = ALTURA - caixa_altura - 20
-        tela.blit(caixa, (pos_x, pos_y))
+        # FUNDO
+        bg = pygame.Surface((w, h))
+        bg.fill((20, 20, 30))
+        pygame.draw.rect(bg, (200, 200, 200), bg.get_rect(), 2)
+        tela.blit(bg, (x, y))
+        
+        # CABEÇALHO
+        nome_texto = FONTE.render(f"{self.nome}:", True, (255, 255, 100))
+        tela.blit(nome_texto, (x + 10, y + 10))
+        
+        # TEXTO
+        texto = node.get("texto", "")
+        self.desenhar_texto_formatado(tela, texto, x + 10, y + 40, w - 20)
+        
+        # OPÇÕES
+        if self.aguardando_resposta:
+            self.desenhar_opcoes_dialogo(tela, node.get("opcoes", []), x, y, h)
 
-        # Nome do NPC
-        nome_texto = FONTE.render(f"{self.nome}:", True, (255, 200, 50))
-        tela.blit(nome_texto, (pos_x + 20, pos_y + 15))
-
-        # Mensagem atual
-        if self.dialogo_index < len(self.mensagens):
-            mensagem = self.mensagens[self.dialogo_index]
-            # Quebra de linha se necessário
-            if len(mensagem) > 60:
-                palavras = mensagem.split(' ')
-                linhas = []
-                linha_atual = ""
-                for palavra in palavras:
-                    if len(linha_atual + palavra) < 60:
-                        linha_atual += palavra + " "
-                    else:
-                        linhas.append(linha_atual)
-                        linha_atual = palavra + " "
-                linhas.append(linha_atual)
-                
-                for i, linha in enumerate(linhas):
-                    texto_linha = FONTE.render(linha.strip(), True, (255, 255, 255))
-                    tela.blit(texto_linha, (pos_x + 20, pos_y + 50 + i * 30))
+    def desenhar_texto_formatado(self, tela, texto, x, y, largura_max):
+        """Desenha texto com quebra de linha"""
+        fonte_dialogo = pygame.font.Font(None, 22)
+        palavras = texto.split(' ')
+        linhas = []
+        linha_atual = ""
+        
+        for palavra in palavras:
+            teste_linha = linha_atual + (" " if linha_atual else "") + palavra
+            if len(teste_linha) <= 65:
+                linha_atual = teste_linha
             else:
-                texto = FONTE.render(mensagem, True, (255, 255, 255))
-                tela.blit(texto, (pos_x + 20, pos_y + 50))
+                if linha_atual:
+                    linhas.append(linha_atual)
+                linha_atual = palavra
+        
+        if linha_atual:
+            linhas.append(linha_atual)
+        
+        for i, linha in enumerate(linhas[:4]):
+            texto_surf = fonte_dialogo.render(linha, True, (255, 255, 255))
+            tela.blit(texto_surf, (x, y + i * 24))
 
-        # Opções de diálogo
-        if self.opcoes and self.dialogo_index == len(self.mensagens) - 1:
-            for i, opcao in enumerate(self.opcoes):
-                opcao_texto = FONTE.render(f"[{i+1}] {opcao}", True, (200, 200, 50))
-                tela.blit(opcao_texto, (pos_x + 40, pos_y + 120 + i * 25))
+    def desenhar_opcoes_dialogo(self, tela, opcoes, x, y, h):
+        """Desenha opções de diálogo"""
+        fonte_opcoes = pygame.font.Font(None, 20)
+        
+        for i, (texto_opcao, destino, efeito) in enumerate(opcoes):
+            y_opcao = y + h - 80 + i * 25
+            texto = fonte_opcoes.render(f"{i+1}. {texto_opcao}", True, (200, 200, 180))
+            tela.blit(texto, (x + 20, y_opcao))
 
-        # Instrução para continuar
-        if not self.opcoes or self.dialogo_index < len(self.mensagens) - 1:
-            continuar_texto = FONTE.render("Pressione ESPAÇO para continuar", True, (180, 180, 180))
-            tela.blit(continuar_texto, (pos_x + caixa_largura - continuar_texto.get_width() - 20, 
-                                      pos_y + caixa_altura - 30))
+    # EFEITOS DE DIÁLOGO
+    @staticmethod
+    def efeito_aceitar_missao(npc, jogador):
+        npc.missao_ativa = True
+        npc.dialogo_ativo = False
+        jogador.inimigos_derrotados_missao = 0
+        
+        criar_particulas(npc.rect.centerx, npc.rect.centery, 
+                       quantidade=8, cor=(0, 255, 0))
+        
+        if hasattr(jogador, 'adicionar_mensagem_sistema'):
+            jogador.adicionar_mensagem_sistema("Missão aceita! Derrote os inimigos.", (0, 255, 0))
 
-    # NOVO: Método para criar NPCs pré-configurados
-    @classmethod
-    def criar_ferreiro(cls, x, y):
-        return cls(
-            nome="Ferreiro Rogério",
-            x=x, y=y,
-            mensagens=[
-                "Olá aventureiro! Preciso de ajuda.",
-                "Ratões infestaram minha forja. Pode me ajudar?",
-                "Derrote 5 ratões e eu te recompensarei!"
-            ],
-            missao={
-                "objetivo": 5,
-                "recompensa_xp": 50,
-                "recompensa_moedas": 30,
-                "aceita": False
-            },
-            opcoes=["Aceitar missão", "Recusar", "Pedir dicas"]
-        )
-
-    @classmethod
-    def criar_curandeira(cls, x, y):
-        return cls(
-            nome="Curandeira Elara",
-            x=x, y=y,
-            mensagens=[
-                "Saudações, viajante. As ervas medicinais estão escassas.",
-                "Traga-me 3 ervas brilhantes da floresta."
-            ],
-            missao={
-                "objetivo": 3,  # Isso precisaria de um sistema de coleta
-                "recompensa_xp": 40,
-                "recompensa_moedas": 25,
-                "aceita": False
-            },
-            opcoes=["Aceitar tarefa", "Voltar depois"]
-        )
+    @staticmethod
+    def efeito_recusar(npc, jogador):
+        npc.dialogo_ativo = False
